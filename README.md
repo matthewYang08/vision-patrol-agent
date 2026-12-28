@@ -1,35 +1,42 @@
-# 视觉巡检 Agent
+# 视觉巡检 Agent｜2026 工程化延伸
 
-基于 2024 年获全国二等奖的智慧社区巡检机器人项目改造。原竞赛项目中，我负责 YOLOv8 检测全流程，包括数据处理与增强、模型训练、小车部署和调优。2026 年作品复用竞赛权重，将交通标识、人偶、火情、电动车、红绿灯接入统一巡检事件协议，再做分级、去重、证据关联和自动复核。
+将 YOLOv8 五模块检测结果转成可回查的巡检工单，按证据复检或转人工，展示 AI 应用集成与测试评测能力。项目基于 2024 年获全国二等奖的智慧社区巡检机器人团队项目。
 
-## 一分钟复跑
+## 演示 · 合成示例
 
-Python 3.10+。以下合成检测样例无需下载模型、联网或访问竞赛素材。
-
-```sh
-python app/replay_patrol.py judge --observations eval/public_observations.json --out demo-report.json
-```
-
-报告中，火情生成紧急工单并关联同帧楼宇框；低置信红灯进入复核队列。完整回归测试的图片基线需要 Pillow 和 NumPy。
-
-```sh
-python -m pip install pillow numpy
-python -m unittest discover -s tests -v
-python eval/run_eval.py
-```
-
-## 复核怎么走
-
-规则 Agent 对待复核项先找同巡检、同点位、同目标组的额外帧。有冲突则转人工；证据不足时，可裁剪原图重新调用 YOLO。候选框回投后经 IoU 匹配，再用类别与置信度判断是否支持原结果。仍无足够证据时进入人工队列。JSON 记录每次动作、证据和状态，人工回写通过原报告指纹绑定，保留初判和原始证据。
-
-| 部分 | 入口 |
+| 输入证据 | 系统判断 |
 | --- | --- |
-| 准备并运行本地检测、导出标注图 | [app/replay_patrol.py](app/replay_patrol.py) 的 ``detect --manifest … --assets … --out … --review`` |
-| 纯 JSON 初判 | [app/agent/patrol.py](app/agent/patrol.py) |
-| 自动复核与人工回写 | [app/agent/review.py](app/agent/review.py) |
+| 火情框中心位于同帧楼宇框内 | 生成 L3 紧急工单，并保存两个框的关联 |
+| 红灯置信度 0.64，低于 0.65 | 加入待复核队列 |
 
-如有已授权的自备图片及各模块 Ultralytics 检测权重，可以安装 ``requirements-yolo.txt``，参考 [清单字段](docs/manifest.md) 使用 CPU 回放。Ultralytics 为独立第三方依赖，使用和分发遵循 [Ultralytics 许可条款](https://www.ultralytics.com/license)。
+[查看合成检测输入](eval/public_observations.json)。初判输出的计数节选如下。
 
-## 验证范围
+```json
+{"images": 2, "detections": 3, "events": 3, "tickets": 1, "urgent": 1, "review": 1}
+```
 
-本地竞赛资产的 Windows CPU 回放覆盖 6 张样图及 5 个模块。16 个框归并为 8 条事件、3 张工单，1 张紧急。4 个低置信检测框触发裁剪重推理，结果均进入人工队列。样例结果用于说明链路和异常处置；ROS 实车联调、云端部署及独立样本效果仍待验证。公开版提供自造样例，竞赛权重、原图和本地原始报告由项目所有者保管。复核的状态、工具轨迹和人工接管参考了 [LangGraph](https://github.com/langchain-ai/langgraph) 与 [Pydantic AI](https://github.com/pydantic/pydantic-ai)，实现采用 Python 规则。
+## 流程
+
+交通标识、人偶、火情、电动车、红绿灯 → 统一事件 → 分级、同点位去重和关联 → 查询同目标补充帧或裁剪重推理 → 证据不足转人工 → JSON 回写审核结论。
+
+规则 Agent 使用 Python 实现。自备有使用授权的图片和权重时，检测入口还可导出逐框标注及工具调用记录。[模型回放清单与入口](docs/manifest.md)
+
+## 快速运行
+
+Python 3.10+，在仓库根目录执行。Pillow 和 NumPy 用于图片回归测试，合成检测 JSON 初判可单独用标准库运行。输出文件名需尚未存在。
+
+```sh
+python -m pip install Pillow numpy
+python -B app/replay_patrol.py judge --observations eval/public_observations.json --out demo-report.json
+python -B -m unittest discover -s tests -v
+```
+
+## 验证结果与边界
+
+- **本地 Windows CPU 回放**：6 张竞赛样图，16 个检测框归并为 8 条事件，生成 3 张工单，其中 1 张紧急。4 个低置信框触发二次推理，结果全部转人工。
+- **验证代码**：25 项回归测试通过。原判断规则的 7 条样例另外通过，可运行 `python -B eval/run_eval.py`。回放数量说明链路覆盖范围。
+- **范围**：2026 版本实测为离线回放，无本地大模型、ROS 实车联调或云端部署实测。公开仓库仅提供合成输入和测试图，竞赛权重、原图和完整回放记录保留在本地。自备权重回放可安装 `requirements-yolo.txt`，并遵守 [Ultralytics 的使用条款](https://www.ultralytics.com/license)。
+
+## 个人职责
+
+在 2024 年团队竞赛项目中负责 YOLOv8 检测全流程，包括数据集处理与增强、模型训练、ROS 小车 CPU 部署与调优。2026 年复用原竞赛权重，将检测扩展为事件判断和证据复核。状态和人工接管的设计参考 [LangGraph](https://github.com/langchain-ai/langgraph) 与 [Pydantic AI](https://github.com/pydantic/pydantic-ai)。

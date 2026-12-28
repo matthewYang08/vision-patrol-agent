@@ -1,7 +1,16 @@
 __pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
 .venv/
+venv/
 .env*
+*.pem
+*.key
+assets/
+datasets/
 runs/
 *.pt
 *.onnx
 *.sqlite*
+demo-report*.json
